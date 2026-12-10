@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My To-Do List</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, sans-serif; background: #f3f4f6; margin: 0; padding: 2rem 1rem; color: #1f2937; }
+  main { max-width: 640px; margin: 0 auto; background: #fff; border-radius: 10px; padding: 1.5rem; box-shadow: 0 2px 8px rgba(0,0,0,.08); }
+  h1 { margin: 0 0 1rem; font-size: 1.5rem; }
+  form { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1rem; }
+  input[type=text] { flex: 1; min-width: 12rem; padding: .6rem; font-size: 1rem; border: 1px solid #d1d5db; border-radius: 6px; }
+  input[type=datetime-local] { padding: .4rem; font-size: .9rem; border: 1px solid #d1d5db; border-radius: 6px; }
+  .due { font-size: .8rem; color: #6b7280; white-space: nowrap; }
+  .due.soon { color: #b45309; font-weight: 600; }
+  .due.overdue { color: #b91c1c; font-weight: 600; }
+  .repeat-badge { font-size: .75rem; background: #e0e7ff; color: #3730a3; border-radius: 999px; padding: .1rem .5rem; white-space: nowrap; }
+  button { padding: .6rem 1rem; font-size: 1rem; border: 0; border-radius: 6px; background: #2563eb; color: #fff; cursor: pointer; }
+  button:hover { background: #1d4ed8; }
+  button.secondary { background: #e5e7eb; color: #1f2937; padding: .4rem .7rem; font-size: .9rem; }
+  button.secondary:hover { background: #d1d5db; }
+  button.danger { background: #fee2e2; color: #b91c1c; padding: .4rem .7rem; font-size: .9rem; }
+  button.danger:hover { background: #fecaca; }
+  ul { list-style: none; margin: 0; padding: 0; }
+  li { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding: .6rem 0; border-top: 1px solid #e5e7eb; }
+  li .text { flex: 1; word-break: break-word; }
+  li.done .text { text-decoration: line-through; color: #9ca3af; }
+  li input.edit { flex: 1; }
+  select { padding: .4rem; border-radius: 6px; border: 1px solid #d1d5db; font-size: .9rem; }
+  select.s-todo { background: #fef3c7; }
+  select.s-in-progress { background: #dbeafe; }
+  select.s-done { background: #dcfce7; }
+  select.p-high { background: #fee2e2; }
+  select.p-medium { background: #ffedd5; }
+  select.p-low { background: #f3f4f6; }
+  h2 { font-size: 1.1rem; margin: 1.5rem 0 .5rem; color: #374151; }
+  .empty { color: #6b7280; text-align: center; padding: 1rem 0; }
+  :focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>My To-Do List</h1>
+  <form id="add-form">
+    <input type="text" id="new-task" placeholder="Add a task..." aria-label="New task" autocomplete="off" required>
+    <select id="new-priority" aria-label="Priority">
+      <option value="low">Low</option>
+      <option value="medium" selected>Medium</option>
+      <option value="high">High</option>
+    </select>
+    <button type="submit">Add</button>
+    <label>Due <input type="datetime-local" id="new-due"></label>
+    <label>Repeat
+      <select id="new-repeat" disabled>
+        <option value="none" selected>Never</option>
+        <option value="daily">Daily</option>
+        <option value="weekly">Weekly</option>
+        <option value="monthly">Monthly</option>
+      </select>
+    </label>
+  </form>
+  <h2>Tasks</h2>
+  <ul id="list" aria-live="polite"></ul>
+  <h2>Completed</h2>
+  <ul id="done-list" aria-live="polite"></ul>
+</main>
+
+<script>
+(function () {
+  var KEY = 'todo.tasks.v1';
+  var STATUSES = [
+    { value: 'todo', label: 'To do' },
+    { value: 'in-progress', label: 'In progress' },
+    { value: 'done', label: 'Done' }
+  ];
+
+  var PRIORITIES = [
+    { value: 'high', label: 'High' },
+    { value: 'medium', label: 'Medium' },
+    { value: 'low', label: 'Low' }
+  ];
+  var RANK = { high: 0, medium: 1, low: 2 };
+  var REPEATS = [
+    { value: 'none', label: 'Never' },
+    { value: 'daily', label: 'Daily' },
+    { value: 'weekly', label: 'Weekly' },
+    { value: 'monthly', label: 'Monthly' }
+  ];
+  var REPEAT_LABEL = { daily: 'Daily', weekly: 'Weekly', monthly: 'Monthly' };
+  var DAY_MS = 24 * 60 * 60 * 1000;
+
+  var tasks = load();
+  var editingId = null;
+  var listEl = document.getElementById('list');
+  var doneListEl = document.getElementById('done-list');
+  var form = document.getElementById('add-form');
+  var input = document.getElementById('new-task');
+  var prioInput = document.getElementById('new-priority');
+  var dueInput = document.getElementById('new-due');
+  var repeatInput = document.getElementById('new-repeat');
+
+  function load() {
+    try {
+      var data = JSON.parse(localStorage.getItem(KEY));
+      if (!Array.isArray(data)) return [];
+      data.forEach(function (t) {
+        if (!RANK.hasOwnProperty(t.priority)) t.priority = 'medium';
+        if (typeof t.due !== 'string' || !parseDue(t.due)) t.due = '';
+        if (!REPEAT_LABEL.hasOwnProperty(t.repeat) || !t.due) t.repeat = 'none';
+        t.spawned = !!t.spawned;
+      });
+      return data;
+    } catch (e) { return []; }
+  }
+
+  // Due dates are local-time strings "YYYY-MM-DDTHH:mm" (what datetime-local produces).
+  function parseDue(s) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(s);
+    if (!m) return null;
+    var d = new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]);
+    return isNaN(d.getTime()) ? null : d;
+  }
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  function toDueStr(d) {
+    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) +
+      'T' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+  }
+  function formatDue(s) {
+    return parseDue(s).toLocaleString([], { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  }
+  // base + i intervals; monthly clamps to the last day of shorter months.
+  function addInterval(base, repeat, i) {
+    var y = base.getFullYear(), mo = base.getMonth(), day = base.getDate();
+    var h = base.getHours(), mi = base.getMinutes();
+    if (repeat === 'daily') return new Date(y, mo, day + i, h, mi);
+    if (repeat === 'weekly') return new Date(y, mo, day + 7 * i, h, mi);
+    var target = mo + i;
+    var dim = new Date(y, target + 1, 0).getDate();
+    return new Date(y, target, Math.min(day, dim), h, mi);
+  }
+  // Next occurrence strictly in the future, stepping from the original due date.
+  function nextDue(due, repeat) {
+    var base = parseDue(due), now = new Date(), i = 1, next = addInterval(base, repeat, i);
+    while (next <= now && i < 5000) { i++; next = addInterval(base, repeat, i); }
+    return toDueStr(next);
+  }
+  // Repeat only makes sense with a due date.
+  function wireRepeat(dueEl, repeatEl) {
+    function sync() {
+      repeatEl.disabled = !dueEl.value;
+      if (!dueEl.value) repeatEl.value = 'none';
+    }
+    dueEl.addEventListener('input', sync);
+    dueEl.addEventListener('change', sync);
+    sync();
+  }
+  function spawnNext(t) {
+    if (t.repeat === 'none' || !t.due || t.spawned) return;
+    t.spawned = true;
+    tasks.push({ id: newId(), text: t.text, status: 'todo', priority: t.priority,
+      due: nextDue(t.due, t.repeat), repeat: t.repeat, spawned: false });
+  }
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify(tasks)); } catch (e) {}
+  }
+  function newId() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+
+  function el(tag, props, children) {
+    var node = document.createElement(tag);
+    Object.keys(props || {}).forEach(function (k) {
+      if (k === 'className') node.className = props[k];
+      else if (k.indexOf('on') === 0) node.addEventListener(k.slice(2), props[k]);
+      else node.setAttribute(k, props[k]);
+    });
+    (children || []).forEach(function (c) {
+      node.appendChild(typeof c === 'string' ? document.createTextNode(c) : c);
+    });
+    return node;
+  }
+
+  function render() {
+    var active = tasks.filter(function (t) { return t.status !== 'done'; })
+      .sort(function (a, b) {
+        var r = RANK[a.priority] - RANK[b.priority];
+        if (r) return r;
+        var da = a.due || '9999', db = b.due || '9999'; // ISO strings sort chronologically
+        return da < db ? -1 : da > db ? 1 : 0;
+      });
+    var done = tasks.filter(function (t) { return t.status === 'done'; });
+    fill(listEl, active, 'No open tasks. Add one above.');
+    fill(doneListEl, done, 'Nothing completed yet.');
+  }
+
+  function fill(ul, items, emptyMsg) {
+    ul.textContent = '';
+    if (!items.length) {
+      ul.appendChild(el('li', { className: 'empty' }, [emptyMsg]));
+      return;
+    }
+    items.forEach(function (t) { ul.appendChild(renderTask(t)); });
+  }
+
+  function renderTask(t) {
+    var li = el('li', { className: t.status === 'done' ? 'done' : '' });
+
+    if (editingId === t.id) {
+      var editInput = el('input', { type: 'text', className: 'edit', 'aria-label': 'Edit task' });
+      editInput.value = t.text;
+      var editDue = el('input', { type: 'datetime-local', 'aria-label': 'Due date and time' });
+      editDue.value = t.due;
+      var editRepeat = el('select', { 'aria-label': 'Repeat' });
+      REPEATS.forEach(function (r) {
+        var o = el('option', { value: r.value }, [r.label]);
+        if (r.value === t.repeat) o.selected = true;
+        editRepeat.appendChild(o);
+      });
+      wireRepeat(editDue, editRepeat);
+      var commit = function () {
+        var v = editInput.value.trim();
+        if (v) t.text = v;
+        t.due = editDue.value;
+        t.repeat = t.due ? editRepeat.value : 'none';
+        editingId = null; save(); render();
+      };
+      editInput.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') commit();
+        if (e.key === 'Escape') { editingId = null; render(); }
+      });
+      li.appendChild(editInput);
+      li.appendChild(editDue);
+      li.appendChild(editRepeat);
+      li.appendChild(el('button', { onclick: commit }, ['Save']));
+      li.appendChild(el('button', { className: 'secondary', onclick: function () { editingId = null; render(); } }, ['Cancel']));
+      setTimeout(function () { editInput.focus(); }, 0);
+      return li;
+    }
+
+    li.appendChild(el('span', { className: 'text' }, [t.text]));
+
+    if (t.due) {
+      var dueDate = parseDue(t.due), cls = 'due';
+      if (t.status !== 'done') {
+        var diff = dueDate.getTime() - Date.now();
+        if (diff < 0) cls += ' overdue';
+        else if (diff < DAY_MS) cls += ' soon';
+      }
+      li.appendChild(el('span', { className: cls }, ['Due ' + formatDue(t.due)]));
+    }
+    if (t.repeat !== 'none') {
+      li.appendChild(el('span', { className: 'repeat-badge' }, ['↻ ' + REPEAT_LABEL[t.repeat]]));
+    }
+
+    var select = el('select', { className: 's-' + t.status, 'aria-label': 'Status for ' + t.text });
+    STATUSES.forEach(function (s) {
+      var o = el('option', { value: s.value }, [s.label]);
+      if (s.value === t.status) o.selected = true;
+      select.appendChild(o);
+    });
+    select.addEventListener('change', function () {
+      t.status = select.value;
+      if (t.status === 'done') spawnNext(t);
+      save(); render();
+    });
+    li.appendChild(select);
+
+    var prio = el('select', { className: 'p-' + t.priority, 'aria-label': 'Priority for ' + t.text });
+    PRIORITIES.forEach(function (p) {
+      var o = el('option', { value: p.value }, [p.label]);
+      if (p.value === t.priority) o.selected = true;
+      prio.appendChild(o);
+    });
+    prio.addEventListener('change', function () { t.priority = prio.value; save(); render(); });
+    li.appendChild(prio);
+
+    li.appendChild(el('button', { className: 'secondary', onclick: function () { editingId = t.id; render(); } }, ['Edit']));
+    li.appendChild(el('button', { className: 'danger', 'aria-label': 'Delete ' + t.text, onclick: function () {
+      tasks = tasks.filter(function (x) { return x.id !== t.id; });
+      save(); render();
+    } }, ['Delete']));
+    return li;
+  }
+
+  form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var text = input.value.trim();
+    if (!text) return;
+    var due = dueInput.value;
+    tasks.push({ id: newId(), text: text, status: 'todo', priority: prioInput.value,
+      due: due, repeat: due ? repeatInput.value : 'none', spawned: false });
+    input.value = '';
+    dueInput.value = '';
+    repeatInput.value = 'none';
+    repeatInput.disabled = true;
+    save(); render();
+    input.focus();
+  });
+
+  wireRepeat(dueInput, repeatInput);
+  render();
+})();
+</script>
+</body>
+</html>

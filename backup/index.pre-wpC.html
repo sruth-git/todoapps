@@ -1,0 +1,1791 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>My To-Do List</title>
+<style>
+  /* All colours live here as custom properties (WP-C adds the dark palette). */
+  :root {
+    --bg: #f3f4f6;
+    --surface: #ffffff;
+    --text: #1f2937;
+    --muted: #4b5563;
+    --border: #e5e7eb;
+    --input-border: #d1d5db;
+    --accent: #2563eb;
+    --accent-hover: #1d4ed8;
+    --accent-text: #ffffff;
+    --accent-soft: #dbeafe;
+    --danger: #b91c1c;
+    --danger-bg: #fee2e2;
+    --danger-bg-hover: #fecaca;
+    --warn: #b45309;
+    --btn-secondary: #e5e7eb;
+    --btn-secondary-hover: #d1d5db;
+    --s-todo: #fef3c7;
+    --s-progress: #dbeafe;
+    --s-done: #dcfce7;
+    --p-high: #fee2e2;
+    --p-med: #ffedd5;
+    --p-low: #f3f4f6;
+    --chip-bg: #e0e7ff;
+    --chip-text: #3730a3;
+    --tag-bg: #ecfdf5;
+    --tag-text: #065f46;
+    --sel-bg: #eff6ff;
+    --shadow: rgba(0, 0, 0, .08);
+    --backdrop: rgba(0, 0, 0, .4);
+    --proj-bg: #f3e8ff;
+    --proj-text: #6b21a8;
+    --drop: #2563eb;
+  }
+  [hidden] { display: none !important; }
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, sans-serif; background: var(--bg); margin: 0; padding: 1rem; color: var(--text); }
+  .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+  header.top { max-width: 1000px; margin: 0 auto 1rem; display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1rem; }
+  header.top h1 { margin: 0; font-size: 1.5rem; flex: 1 1 auto; }
+  .app { max-width: 1000px; margin: 0 auto; display: grid; grid-template-columns: 220px 1fr; gap: 1rem; align-items: start; }
+  nav, main { background: var(--surface); border-radius: 10px; padding: 1rem; box-shadow: 0 2px 8px var(--shadow); }
+  nav h2 { font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; margin: 0 0 .4rem; color: var(--muted); }
+  #sidebar-views, .side-items { display: flex; flex-direction: column; gap: .15rem; }
+  #sidebar-lists, #sidebar-tags { margin-top: 1rem; }
+  .list-row { display: flex; align-items: center; gap: .15rem; }
+  .list-row button.nav-item { flex: 1 1 auto; min-width: 0; }
+  button.icon { padding: .25rem .45rem; font-size: .85rem; flex: none; }
+  .list-edit { display: flex; flex-direction: column; gap: .25rem; }
+  .list-edit input { width: 100%; padding: .4rem; font-size: .95rem; }
+  .list-error { margin: 0; font-size: .8rem; color: var(--danger); }
+  button.new-list { background: transparent; color: var(--accent); text-align: left; padding: .5rem .6rem; font-size: .9rem; }
+  button.new-list:hover { background: var(--btn-secondary); }
+  button.nav-item { display: flex; justify-content: space-between; align-items: center; width: 100%; text-align: left; background: transparent; color: var(--text); padding: .5rem .6rem; font-size: .95rem; white-space: nowrap; }
+  button.nav-item:hover { background: var(--btn-secondary); }
+  button.nav-item.active { background: var(--accent-soft); font-weight: 600; }
+  .count { font-size: .75rem; background: var(--btn-secondary); color: var(--text); border-radius: 999px; padding: .05rem .5rem; min-width: 1.5rem; text-align: center; }
+  h1 { margin: 0 0 1rem; }
+  h2 { font-size: 1.1rem; margin: 1.25rem 0 .5rem; color: var(--text); }
+  #add-form { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: .5rem; }
+  #add-options { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; }
+  #add-options[hidden] { display: none; }
+  #add-preview { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: .35rem; min-height: 0; }
+  #add-preview[hidden] { display: none; }
+  input[type=text], input[type=search], input[type=number], textarea { padding: .6rem; font-size: 1rem; border: 1px solid var(--input-border); border-radius: 6px; background: var(--surface); color: var(--text); }
+  #new-task { flex: 1; min-width: 12rem; }
+  #search { min-width: 14rem; }
+  input[type=datetime-local] { padding: .4rem; font-size: .9rem; border: 1px solid var(--input-border); border-radius: 6px; background: var(--surface); color: var(--text); }
+  .due { font-size: .8rem; color: var(--muted); white-space: nowrap; }
+  .due.soon { color: var(--warn); font-weight: 600; }
+  .due.overdue { color: var(--danger); font-weight: 600; }
+  .repeat-badge, .chip { font-size: .75rem; background: var(--chip-bg); color: var(--chip-text); border-radius: 999px; padding: .1rem .5rem; white-space: nowrap; }
+  .chip.tag { background: var(--tag-bg); color: var(--tag-text); }
+  .chip.project { background: var(--proj-bg); color: var(--proj-text); }
+  button.chip { border: 0; cursor: pointer; font-size: .75rem; }
+  button.chip.tag:hover { background: var(--tag-bg); text-decoration: underline; }
+  .badge { font-size: .75rem; color: var(--muted); white-space: nowrap; }
+  .hint { font-size: .8rem; color: var(--muted); }
+  button { padding: .6rem 1rem; font-size: 1rem; border: 0; border-radius: 6px; background: var(--accent); color: var(--accent-text); cursor: pointer; }
+  button:hover { background: var(--accent-hover); }
+  button.secondary { background: var(--btn-secondary); color: var(--text); padding: .4rem .7rem; font-size: .9rem; }
+  button.secondary:hover { background: var(--btn-secondary-hover); }
+  button.danger { background: var(--danger-bg); color: var(--danger); padding: .4rem .7rem; font-size: .9rem; }
+  button.danger:hover { background: var(--danger-bg-hover); }
+  ul { list-style: none; margin: 0; padding: 0; }
+  li { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding: .6rem .4rem; border-top: 1px solid var(--border); }
+  li.empty { justify-content: center; }
+  li.selected { background: var(--sel-bg); }
+  li .main { flex: 1 1 12rem; min-width: 0; display: flex; flex-direction: column; gap: .2rem; }
+  li .text { word-break: break-word; }
+  li .meta { display: flex; flex-wrap: wrap; gap: .35rem .6rem; align-items: center; }
+  li.done .text { text-decoration: line-through; color: var(--muted); }
+  li input.check { width: 1.15rem; height: 1.15rem; margin: 0; flex: none; }
+  .edit-form { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: flex-end; }
+  .edit-form .full { flex: 1 1 100%; }
+  .edit-form label, #add-options label { display: flex; flex-direction: column; gap: .15rem; font-size: .8rem; color: var(--muted); }
+  .edit-form input.edit { flex: 1; min-width: 10rem; font-size: 1rem; }
+  .edit-form textarea, #add-options textarea { width: 100%; font: inherit; font-size: .95rem; resize: vertical; }
+  #add-options .wide { flex: 1 1 100%; }
+  .repeat-ed { display: flex; flex-wrap: wrap; gap: .4rem .75rem; align-items: flex-end; }
+  .repeat-custom { display: flex; flex-wrap: wrap; gap: .4rem .5rem; align-items: center; font-size: .9rem; color: var(--text); }
+  .repeat-custom input[type=number] { width: 4.5rem; padding: .35rem; font-size: .9rem; }
+  .repeat-custom fieldset { border: 0; margin: 0; padding: 0; display: flex; gap: .3rem; }
+  .repeat-custom fieldset label { flex-direction: row; align-items: center; gap: .15rem; font-size: .8rem; color: var(--text); }
+  fieldset.subs { border: 1px solid var(--border); border-radius: 6px; padding: .5rem; display: flex; flex-direction: column; gap: .35rem; }
+  fieldset.subs legend { font-size: .8rem; color: var(--muted); padding: 0 .25rem; }
+  .sub-row { display: flex; gap: .4rem; align-items: center; }
+  .sub-row input[type=text] { flex: 1; padding: .35rem; font-size: .95rem; }
+  .sub-row input.sub-done { width: 1.1rem; height: 1.1rem; margin: 0; }
+  .details { flex: 1 1 100%; padding: 0 0 .2rem 1.65rem; display: flex; flex-direction: column; gap: .35rem; font-size: .9rem; }
+  .details .notes { white-space: pre-wrap; word-break: break-word; color: var(--text); }
+  .details .check-item { display: flex; gap: .4rem; align-items: center; }
+  .details .check-item.is-done span { text-decoration: line-through; color: var(--muted); }
+  button.handle { background: transparent; color: var(--muted); padding: .2rem .35rem; font-size: 1rem; cursor: grab; letter-spacing: -2px; flex: none; }
+  button.handle:hover { background: var(--btn-secondary); }
+  button.move-btn { display: none; }
+  button.expand { background: transparent; color: var(--text); padding: .2rem .45rem; font-size: .9rem; flex: none; }
+  button.expand:hover { background: var(--btn-secondary); }
+  li.dragging { opacity: .45; }
+  li.drop-before { box-shadow: 0 -3px 0 var(--drop); }
+  li.drop-after { box-shadow: 0 3px 0 var(--drop); }
+  select { padding: .4rem; border-radius: 6px; border: 1px solid var(--input-border); font-size: .9rem; background: var(--surface); color: var(--text); }
+  select.s-todo { background: var(--s-todo); }
+  select.s-in-progress { background: var(--s-progress); }
+  select.s-done { background: var(--s-done); }
+  select.p-high { background: var(--p-high); }
+  select.p-medium { background: var(--p-med); }
+  select.p-low { background: var(--p-low); }
+  .empty { color: var(--muted); text-align: center; padding: 1rem 0; }
+  #toolbar { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; margin: .5rem 0; }
+  #toolbar label { font-size: .85rem; color: var(--muted); display: flex; gap: .35rem; align-items: center; }
+  #toolbar button[hidden], section[hidden] { display: none; }
+  #result-note { font-size: .85rem; color: var(--muted); margin: 0 0 .25rem; }
+  dialog { border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); max-width: 28rem; }
+  dialog::backdrop { background: var(--backdrop); }
+  dialog dl { display: grid; grid-template-columns: auto 1fr; gap: .3rem 1rem; margin: 0 0 1rem; }
+  dialog dt { font-weight: 600; font-family: ui-monospace, monospace; }
+  dialog dd { margin: 0; }
+  kbd { background: var(--btn-secondary); border-radius: 4px; padding: 0 .35rem; }
+  #toast { position: fixed; left: 50%; bottom: 1rem; transform: translateX(-50%); }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  @media (max-width: 719px) {
+    .app { grid-template-columns: 1fr; }
+    #sidebar-views { flex-direction: row; overflow-x: auto; }
+    nav h2 { display: none; }
+    #search { flex: 1 1 100%; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+  @media (pointer: coarse) { button, select, input { min-height: 44px; } li input.check, .sub-row input.sub-done { min-height: 0; } button.move-btn { display: inline-block; } }
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>My To-Do List</h1>
+  <input type="search" id="search" aria-label="Search tasks" placeholder="Search ( / )" autocomplete="off">
+</header>
+<div class="app">
+  <nav aria-label="Views and lists" id="nav">
+    <h2>Views</h2>
+    <div id="sidebar-views"></div>
+    <div id="sidebar-lists"></div>
+    <div id="sidebar-tags"></div>
+  </nav>
+  <main>
+    <form id="add-form">
+      <input type="text" id="new-task" placeholder="Add a task… try &quot;call mum every fri 6pm #family&quot;" aria-label="New task" autocomplete="off" maxlength="500" required>
+      <button type="submit">Add</button>
+      <button type="button" class="secondary" id="add-options-toggle" aria-expanded="false" aria-controls="add-options">Options</button>
+      <div id="add-options" hidden>
+        <label>Priority
+          <select id="new-priority">
+            <option value="low">Low</option>
+            <option value="medium" selected>Medium</option>
+            <option value="high">High</option>
+          </select>
+        </label>
+        <label>Due <input type="datetime-local" id="new-due"></label>
+        <div id="new-repeat-host"></div>
+        <label>List <select id="new-project"><option value="">Inbox</option></select></label>
+        <label>Tags <input type="text" id="new-tags" placeholder="home, errands" autocomplete="off"></label>
+        <label class="wide">Notes <textarea id="new-notes" rows="2" maxlength="5000"></textarea></label>
+      </div>
+      <div id="add-preview" aria-live="polite" hidden></div>
+    </form>
+    <div id="toolbar" role="group" aria-label="Filters">
+      <label>Priority
+        <select id="f-priority"><option value="">Any</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select>
+      </label>
+      <label>Status
+        <select id="f-status"><option value="">Any</option><option value="todo">To do</option><option value="in-progress">In progress</option></select>
+      </label>
+      <label>Due
+        <select id="f-due"><option value="">Any</option><option value="none">No date</option><option value="today">Today</option><option value="next7">Next 7 days</option><option value="overdue">Overdue</option></select>
+      </label>
+      <label>Sort
+        <select id="f-sort"><option value="priority">Priority</option><option value="manual">Manual order</option></select>
+      </label>
+      <span id="sort-hint" class="hint">Switch Sort to Manual to reorder</span>
+      <button type="button" class="secondary" id="clear-filters" hidden>Clear filters</button>
+    </div>
+    <p id="result-note"></p>
+    <section id="open-section">
+      <h2 id="open-title">All</h2>
+      <ul id="list" tabindex="-1"></ul>
+    </section>
+    <section id="done-section">
+      <h2>Completed</h2>
+      <ul id="done-list"></ul>
+    </section>
+  </main>
+</div>
+<div id="toast" role="status"></div>
+<div id="sr-status" class="sr-only" aria-live="polite"></div>
+<dialog id="confirm" aria-labelledby="confirm-title">
+  <h2 id="confirm-title">Delete list?</h2>
+  <p id="confirm-msg"></p>
+  <button type="button" class="danger" id="confirm-ok">Delete list</button>
+  <button type="button" class="secondary" id="confirm-cancel">Cancel</button>
+</dialog>
+<dialog id="help" aria-labelledby="help-title">
+  <h2 id="help-title">Keyboard shortcuts</h2>
+  <dl>
+    <dt>n</dt><dd>New task (focus quick-add)</dd>
+    <dt>/</dt><dd>Search</dd>
+    <dt>1 - 5</dt><dd>Today, Upcoming, Overdue, All, Completed</dd>
+    <dt>j / k</dt><dd>Next / previous task (also arrow keys)</dd>
+    <dt>x</dt><dd>Complete or reopen selected task</dd>
+    <dt>e</dt><dd>Edit selected task</dd>
+    <dt>Delete</dt><dd>Delete selected task</dd>
+    <dt>Esc</dt><dd>Clear search / cancel edit</dd>
+    <dt>Alt + Up / Down</dt><dd>Move task up or down (Manual sort)</dd>
+    <dt>?</dt><dd>This help</dd>
+  </dl>
+  <button type="button" id="help-close">Close</button>
+</dialog>
+
+<script>
+(function () {
+  // ===== constants =====
+  var KEY = 'todo.tasks.v1';
+  var PKEY = 'todo.projects.v1';
+  var SKEY = 'todo.settings.v1';
+  var DEFAULT_TIME = '09:00';
+  var DAY_MS = 24 * 60 * 60 * 1000;
+  var STATUSES = [
+    { value: 'todo', label: 'To do' },
+    { value: 'in-progress', label: 'In progress' },
+    { value: 'done', label: 'Done' }
+  ];
+  var PRIORITIES = [
+    { value: 'high', label: 'High' },
+    { value: 'medium', label: 'Medium' },
+    { value: 'low', label: 'Low' }
+  ];
+  var RANK = { high: 0, medium: 1, low: 2 };
+  var UNITS = ['day', 'week', 'month', 'year'];
+  var REPEAT_OPTIONS = [
+    { value: 'none', label: 'Never' },
+    { value: 'day', label: 'Daily' },
+    { value: 'week', label: 'Weekly' },
+    { value: 'month', label: 'Monthly' },
+    { value: 'year', label: 'Yearly' }
+  ];
+  var VIEWS = [
+    { value: 'today', label: 'Today', key: '1', empty: 'Nothing due today.' },
+    { value: 'upcoming', label: 'Upcoming', key: '2', empty: 'Nothing upcoming.' },
+    { value: 'overdue', label: 'Overdue', key: '3', empty: 'Nothing overdue.' },
+    { value: 'all', label: 'All', key: '4', empty: 'No open tasks. Add one above.' },
+    { value: 'completed', label: 'Completed', key: '5', empty: 'Nothing completed yet.' }
+  ];
+  var DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+  function isNum(x) { return typeof x === 'number' && isFinite(x); }
+  function newId() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+
+  // ===== storage =====
+  function cleanTags(arr) {
+    var out = [];
+    if (!Array.isArray(arr)) return out;
+    arr.forEach(function (x) {
+      if (typeof x !== 'string' || out.length >= 20) return;
+      var s = x.trim().replace(/^#+/, '').trim().toLowerCase();
+      if (s.length >= 1 && s.length <= 30 && out.indexOf(s) < 0) out.push(s);
+    });
+    return out;
+  }
+  function cleanSubtasks(arr) {
+    var out = [], ids = {};
+    if (!Array.isArray(arr)) return out;
+    arr.forEach(function (s) {
+      if (out.length >= 100 || !s || typeof s.text !== 'string') return;
+      var text = s.text.trim().slice(0, 200);
+      if (!text) return;
+      var id = (typeof s.id === 'string' && s.id && !ids[s.id]) ? s.id : newId() + out.length;
+      ids[id] = true;
+      out.push({ id: id, text: text, done: !!s.done });
+    });
+    return out;
+  }
+  function cleanRepeat(r, hasDue) {
+    if (!hasDue || r === null || r === undefined) return null;
+    if (typeof r === 'string') {
+      var legacy = { daily: 'day', weekly: 'week', monthly: 'month' };
+      return legacy.hasOwnProperty(r) ? { unit: legacy[r], every: 1 } : null;
+    }
+    if (typeof r !== 'object' || UNITS.indexOf(r.unit) < 0) return null;
+    var every = Math.floor(Number(r.every));
+    if (!isFinite(every) || every < 1) every = 1;
+    if (every > 99) every = 99;
+    var out = { unit: r.unit, every: every };
+    if (r.unit === 'week' && Array.isArray(r.days)) {
+      var days = [];
+      r.days.forEach(function (d) {
+        d = Number(d);
+        if (d === Math.floor(d) && d >= 0 && d <= 6 && days.indexOf(d) < 0) days.push(d);
+      });
+      days.sort(function (a, b) { return a - b; });
+      if (days.length) out.days = days;
+    }
+    if (r.unit === 'month') {
+      var md = Math.floor(Number(r.monthDay));
+      if (isFinite(md) && md >= 1 && md <= 31) out.monthDay = md;
+    }
+    return out;
+  }
+  // Single migration site: used by load() and (WP-C) import. Returns a clean task or null.
+  // `seen` (optional) is a map of ids already used, so duplicates get a fresh id.
+  function normalizeTask(raw, index, seen) {
+    if (!raw || typeof raw !== 'object' || typeof raw.text !== 'string') return null;
+    var text = raw.text.trim().slice(0, 500);
+    if (!text) return null;
+    var id = (typeof raw.id === 'string' && raw.id) ? raw.id : '';
+    if (!id || (seen && seen[id])) id = newId();
+    if (seen) seen[id] = true;
+    var status = 'todo';
+    STATUSES.forEach(function (s) { if (s.value === raw.status) status = s.value; });
+    var due = (typeof raw.due === 'string' && parseDue(raw.due)) ? raw.due : '';
+    return {
+      id: id,
+      text: text,
+      status: status,
+      priority: RANK.hasOwnProperty(raw.priority) ? raw.priority : 'medium',
+      due: due,
+      repeat: cleanRepeat(raw.repeat, !!due),
+      spawned: !!raw.spawned,
+      project: typeof raw.project === 'string' ? raw.project : '',
+      tags: cleanTags(raw.tags),
+      notes: typeof raw.notes === 'string' ? raw.notes.slice(0, 5000) : '',
+      subtasks: cleanSubtasks(raw.subtasks),
+      order: isNum(raw.order) ? raw.order : (index + 1),
+      created: isNum(raw.created) ? raw.created : 0,
+      completed: (status === 'done' && isNum(raw.completed)) ? raw.completed : 0
+    };
+  }
+  function load() {
+    try {
+      var data = JSON.parse(localStorage.getItem(KEY));
+      if (!Array.isArray(data)) return [];
+      var seen = {}, out = [];
+      data.forEach(function (raw, i) {
+        var t = normalizeTask(raw, i, seen);
+        if (t) out.push(t);
+      });
+      var known = {};
+      projects.forEach(function (p) { known[p.id] = true; });
+      out.forEach(function (t) { if (t.project && !known[t.project]) t.project = ''; });
+      return out;
+    } catch (e) { return []; }
+  }
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify(tasks)); } catch (e) {}
+  }
+  function loadProjects() {
+    try {
+      var data = JSON.parse(localStorage.getItem(PKEY));
+      if (!Array.isArray(data)) return [];
+      var out = [], names = {}, ids = {};
+      data.forEach(function (p) {
+        if (!p || typeof p.id !== 'string' || !p.id || typeof p.name !== 'string' || ids[p.id]) return;
+        var name = p.name.trim().slice(0, 40), low = name.toLowerCase();
+        if (!name || names[low]) return;
+        ids[p.id] = true; names[low] = true;
+        out.push({ id: p.id, name: name });
+      });
+      return out;
+    } catch (e) { return []; }
+  }
+  function saveProjects() {
+    try { localStorage.setItem(PKEY, JSON.stringify(projects)); } catch (e) {}
+  }
+  function loadSettings() {
+    var s = { theme: 'system', view: 'all', project: '*', sort: 'priority' };
+    try {
+      var d = JSON.parse(localStorage.getItem(SKEY));
+      if (d && typeof d === 'object') {
+        if (['system', 'light', 'dark'].indexOf(d.theme) >= 0) s.theme = d.theme;
+        if (VIEWS.some(function (v) { return v.value === d.view; })) s.view = d.view;
+        if (typeof d.project === 'string') s.project = d.project;
+        if (d.sort === 'priority' || d.sort === 'manual') s.sort = d.sort;
+      }
+    } catch (e) {}
+    return s;
+  }
+  function saveSettings() {
+    settings.view = ui.view; settings.project = ui.project; settings.sort = ui.sort;
+    try { localStorage.setItem(SKEY, JSON.stringify(settings)); } catch (e) {}
+  }
+
+  // ===== dates =====
+  // Due dates are local-time strings "YYYY-MM-DDTHH:mm" (what datetime-local produces).
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  function toDueStr(d) {
+    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) +
+      'T' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+  }
+  function parseDue(s) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(s);
+    if (!m) return null;
+    var d = new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]);
+    if (isNaN(d.getTime()) || toDueStr(d) !== s) return null; // rejects rolled-over dates like 02-31
+    return d;
+  }
+  function formatDue(s) {
+    return parseDue(s).toLocaleString([], { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  }
+  function shortDue(s) {
+    var d = parseDue(s);
+    return DOW[d.getDay()] + ' ' + d.getDate() + ' ' + MONTHS[d.getMonth()] +
+      (d.getFullYear() !== new Date().getFullYear() ? ' ' + d.getFullYear() : '') +
+      ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+  }
+
+  // ===== repeat =====
+  function isPreset(r) { return !!r && r.every === 1 && !r.days && !r.monthDay; }
+  function repeatLabel(r) {
+    if (!r) return '';
+    var n = r.every;
+    if (r.unit === 'day') return n === 1 ? 'Daily' : 'Every ' + n + ' days';
+    if (r.unit === 'week') {
+      if (r.days && r.days.length) {
+        var names = r.days.map(function (d) { return DOW[d]; }).join(', ');
+        return n === 1 ? names : 'Every ' + n + ' weeks on ' + names;
+      }
+      return n === 1 ? 'Weekly' : 'Every ' + n + ' weeks';
+    }
+    if (r.unit === 'month') {
+      var base = n === 1 ? 'Monthly' : 'Every ' + n + ' months';
+      return r.monthDay ? base + ' on day ' + r.monthDay : base;
+    }
+    return n === 1 ? 'Yearly' : 'Every ' + n + ' years';
+  }
+  function weekStartMs(y, m, d) {
+    var u = Date.UTC(y, m, d);
+    return u - new Date(u).getUTCDay() * DAY_MS;
+  }
+  // Next occurrence strictly after `now` (default: the real now), stepped from the original due,
+  // time of day preserved, built with new Date(y, m, d, h, mi) so DST never shifts the wall clock.
+  function nextDue(due, rule, nowArg) {
+    var base = parseDue(due), now = nowArg || new Date();
+    var y = base.getFullYear(), mo = base.getMonth(), day = base.getDate();
+    var h = base.getHours(), mi = base.getMinutes();
+    var every = rule.every, i, cand;
+    if (rule.unit === 'day' || (rule.unit === 'week' && !(rule.days && rule.days.length))) {
+      var step = rule.unit === 'day' ? every : 7 * every;
+      for (i = 1; i < 5000; i++) {
+        cand = new Date(y, mo, day + step * i, h, mi);
+        if (cand > now) break;
+      }
+      return toDueStr(cand);
+    }
+    if (rule.unit === 'week') {
+      var bw = weekStartMs(y, mo, day);
+      for (i = 1; i <= 20000; i++) {
+        cand = new Date(y, mo, day + i, h, mi);
+        if (cand <= now) continue;
+        if (rule.days.indexOf(cand.getDay()) < 0) continue;
+        var weeks = Math.floor((weekStartMs(cand.getFullYear(), cand.getMonth(), cand.getDate()) - bw) / (7 * DAY_MS));
+        if (weeks % every === 0) return toDueStr(cand);
+      }
+      return toDueStr(new Date(y, mo, day + 7 * every, h, mi));
+    }
+    var monthsPer = rule.unit === 'month' ? every : 12 * every;
+    for (i = 1; i < 5000; i++) {
+      var target = mo + i * monthsPer;
+      var dim = new Date(y, target + 1, 0).getDate();
+      var dd = rule.unit === 'month' ? Math.min(rule.monthDay || day, dim) : Math.min(day, dim);
+      cand = new Date(y, target, dd, h, mi);
+      if (cand > now) break;
+    }
+    return toDueStr(cand);
+  }
+
+  // ===== quickadd (pure parser, no DOM) =====
+  var WD = '(?:mon(?:day)?|tue(?:s(?:day)?)?|wed(?:nesday)?|thu(?:r(?:s(?:day)?)?)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?)';
+  var WDLIST = WD + '(?:\\s*(?:,|/|&|\\band\\b)\\s*' + WD + ')*';
+  var MONRE = '(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)';
+  var FILL = '\\b(?:(?:on|at|by|due|from)\\s+)*';
+  var WD_IDX = { sun: 0, mon: 1, tue: 2, wed: 3, thu: 4, fri: 5, sat: 6 };
+  var MON_IDX = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11 };
+  function rx(src) { return new RegExp(src, 'i'); }
+  function parseWdList(str) {
+    var out = [];
+    (str.match(new RegExp(WD, 'gi')) || []).forEach(function (w) {
+      var d = WD_IDX[w.slice(0, 3).toLowerCase()];
+      if (out.indexOf(d) < 0) out.push(d);
+    });
+    return out.sort(function (a, b) { return a - b; });
+  }
+  function realDate(y, m, d) {
+    var c = new Date(y, m, d);
+    return c.getFullYear() === y && c.getMonth() === m && c.getDate() === d;
+  }
+  // First occurrence of a repeat rule when the text gave no date.
+  function firstOccurrence(rule, h, mi, now) {
+    var y = now.getFullYear(), m = now.getMonth(), d = now.getDate(), k, c;
+    if (rule.unit === 'week' && rule.days && rule.days.length) {
+      for (k = 0; k <= 14; k++) {
+        c = new Date(y, m, d + k, h, mi);
+        if (c > now && rule.days.indexOf(c.getDay()) >= 0) return c;
+      }
+    }
+    if (rule.unit === 'month' && rule.monthDay) {
+      for (k = 0; k < 14; k++) {
+        var dim = new Date(y, m + k + 1, 0).getDate();
+        c = new Date(y, m + k, Math.min(rule.monthDay, dim), h, mi);
+        if (c > now) return c;
+      }
+    }
+    c = new Date(y, m, d, h, mi);
+    return c > now ? c : new Date(y, m, d + 1, h, mi);
+  }
+  function parseQuick(text, now, projectList) {
+    var orig = String(text);
+    function unparsed(t) { return { text: t, due: '', repeat: null, priority: null, tags: [], project: null, found: [] }; }
+    if (orig.charAt(0) === '\\') return unparsed(orig.slice(1));
+    var s = ' ' + orig + ' ';
+    var out = unparsed(''), m, rule = null;
+    now = now || new Date();
+    function take(re, ok) {
+      var r = re.exec(s);
+      if (!r || (ok && !ok(r))) return null;
+      s = s.slice(0, r.index) + ' ' + s.slice(r.index + r[0].length);
+      return r;
+    }
+    function nOk(r) { var n = +r[1]; return n >= 1 && n <= 99; }
+
+    // 1. repeat
+    if ((m = take(rx('\\bevery\\s+(\\d+)\\s+weeks?\\s+on\\s+(' + WDLIST + ')\\b'), nOk))) {
+      rule = { unit: 'week', every: +m[1], days: parseWdList(m[2]) };
+    } else if ((m = take(rx('\\bevery\\s+other\\s+(day|week|month|year)\\b')))) {
+      rule = { unit: m[1].toLowerCase(), every: 2 };
+    } else if ((m = take(rx('\\bevery\\s+(\\d+)\\s+(day|week|month|year)s?\\b'), nOk))) {
+      rule = { unit: m[2].toLowerCase(), every: +m[1] };
+    } else if (take(rx('\\bevery\\s+weekday\\b'))) {
+      rule = { unit: 'week', every: 1, days: [1, 2, 3, 4, 5] };
+    } else if (take(rx('\\bevery\\s+weekend\\b'))) {
+      rule = { unit: 'week', every: 1, days: [0, 6] };
+    } else if ((m = take(rx('\\bevery\\s+(' + WDLIST + ')\\b')))) {
+      rule = { unit: 'week', every: 1, days: parseWdList(m[1]) };
+    } else if ((m = take(rx('\\bevery\\s+(day|week|month|year)\\b')))) {
+      rule = { unit: m[1].toLowerCase(), every: 1 };
+    } else if ((m = take(rx('\\b(daily|weekly|monthly|yearly|annually)\\b')))) {
+      var w = m[1].toLowerCase();
+      rule = { unit: w === 'daily' ? 'day' : w === 'weekly' ? 'week' : w === 'monthly' ? 'month' : 'year', every: 1 };
+    }
+    if (rule && rule.unit === 'month') {
+      m = take(rx('\\b(?:on\\s+)?the\\s+(\\d{1,2})(?:st|nd|rd|th)\\b'), function (r) { return +r[1] >= 1 && +r[1] <= 31; });
+      if (m) rule.monthDay = +m[1];
+    }
+
+    // 2. priority
+    var pm = take(rx('\\b(high|medium|med|low)\\s+priority\\b')) ||
+      take(rx('\\bpriority\\s+(high|medium|med|low)\\b')) ||
+      take(rx('(^|\\s)!(high|medium|med|low|h|m|l)(?=\\s|$|[,.;])'));
+    if (pm) {
+      var pw = (pm[2] || pm[1]).toLowerCase();
+      out.priority = (pw === 'h' || pw === 'high') ? 'high' : (pw === 'l' || pw === 'low') ? 'low' : 'medium';
+    }
+
+    // 3. project (@name or @"two words"), only known projects
+    if (projectList && projectList.length) {
+      var pre = /(^|\s)@(?:"([^"]+)"|([^\s"#!,;]+))/g, pr;
+      while ((pr = pre.exec(s))) {
+        var pname = (pr[2] || pr[3]).toLowerCase(), hit = null;
+        projectList.forEach(function (p) { if (p.name.toLowerCase() === pname) hit = p; });
+        if (hit) {
+          out.project = hit.id;
+          s = s.slice(0, pr.index) + ' ' + s.slice(pr.index + pr[0].length);
+          out.projectName = hit.name;
+          break;
+        }
+      }
+    }
+
+    // 4. tags
+    while (out.tags.length < 20 && (m = take(/(^|\s)#([A-Za-z0-9_\-]+)(?=$|[\s,.;:!?)])/, function (r) { return r[2].length <= 30; }))) {
+      var tg = m[2].toLowerCase();
+      if (out.tags.indexOf(tg) < 0) out.tags.push(tg);
+    }
+
+    // 5. time
+    var hh = null, mi = 0;
+    m = take(rx(FILL + '(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm)\\b'), function (r) {
+      return +r[1] >= 1 && +r[1] <= 12 && (!r[2] || +r[2] < 60);
+    });
+    if (m) {
+      hh = +m[1] % 12 + (m[3].toLowerCase() === 'pm' ? 12 : 0);
+      mi = m[2] ? +m[2] : 0;
+    } else if ((m = take(rx(FILL + '(\\d{1,2}):(\\d{2})\\b'), function (r) { return +r[1] <= 23 && +r[2] < 60; }))) {
+      hh = +m[1]; mi = +m[2];
+    } else if (take(rx(FILL + 'noon\\b'))) {
+      hh = 12; mi = 0;
+    }
+
+    // 6. date
+    var ty = now.getFullYear(), tm = now.getMonth(), td = now.getDate();
+    var date = null, exactDue = null;
+    function yearFor(mon, day, yr) {
+      if (yr) return +yr;
+      return new Date(ty, mon, day) < new Date(ty, tm, td) ? ty + 1 : ty;
+    }
+    if ((m = take(rx(FILL + 'in\\s+(\\d+)\\s+(minutes?|mins?|hours?|hrs?|days?|weeks?)\\b'), function (r) { return +r[1] >= 1 && +r[1] <= 1000; }))) {
+      var n = +m[1], u = m[2].toLowerCase().charAt(0), dh = u === 'm' ? 'm' : u === 'h' ? 'h' : u;
+      if (dh === 'm') exactDue = new Date(now.getTime() + n * 60000);
+      else if (dh === 'h') exactDue = new Date(now.getTime() + n * 3600000);
+      else date = new Date(ty, tm, td + (dh === 'w' ? 7 * n : n));
+    } else if ((m = take(rx(FILL + '(\\d{4})-(\\d{2})-(\\d{2})\\b'), function (r) { return realDate(+r[1], +r[2] - 1, +r[3]); }))) {
+      date = new Date(+m[1], +m[2] - 1, +m[3]);
+    } else if ((m = take(rx(FILL + '(\\d{1,2})(?:st|nd|rd|th)?\\s+' + MONRE + '\\b\\.?(?:\\s+(\\d{4})\\b)?'), function (r) {
+      var mon = MON_IDX[r[2].slice(0, 3).toLowerCase()];
+      return realDate(yearFor(mon, +r[1], r[3]), mon, +r[1]);
+    }))) {
+      var mon1 = MON_IDX[m[2].slice(0, 3).toLowerCase()];
+      date = new Date(yearFor(mon1, +m[1], m[3]), mon1, +m[1]);
+    } else if ((m = take(rx(FILL + MONRE + '\\b\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b(?:,?\\s+(\\d{4})\\b)?'), function (r) {
+      var mon = MON_IDX[r[1].slice(0, 3).toLowerCase()];
+      return realDate(yearFor(mon, +r[2], r[3]), mon, +r[2]);
+    }))) {
+      var mon2 = MON_IDX[m[1].slice(0, 3).toLowerCase()];
+      date = new Date(yearFor(mon2, +m[2], m[3]), mon2, +m[2]);
+    } else if (take(rx(FILL + 'today\\b'))) {
+      date = new Date(ty, tm, td);
+    } else if (take(rx(FILL + '(?:tomorrow|tmrw|tmr)\\b'))) {
+      date = new Date(ty, tm, td + 1);
+    } else if (take(rx(FILL + 'next\\s+week\\b'))) {
+      date = new Date(ty, tm, td + ((1 - now.getDay() + 7) % 7 || 7));
+    } else if ((m = take(rx(FILL + '(?:(?:next|this)\\s+)?(' + WD + ')\\b')))) {
+      var wd = WD_IDX[m[1].slice(0, 3).toLowerCase()];
+      date = new Date(ty, tm, td + ((wd - now.getDay() + 7) % 7 || 7));
+    }
+
+    // resolution
+    var due = null;
+    if (exactDue) {
+      due = exactDue;
+    } else if (date) {
+      var t1 = hh === null ? DEFAULT_TIME.split(':') : [hh, mi];
+      due = new Date(date.getFullYear(), date.getMonth(), date.getDate(), +t1[0], +t1[1]);
+    } else if (rule) {
+      var t2 = hh === null ? DEFAULT_TIME.split(':') : [hh, mi];
+      due = firstOccurrence(rule, +t2[0], +t2[1], now);
+    } else if (hh !== null) {
+      due = new Date(ty, tm, td, hh, mi);
+      if (due <= now) due = new Date(ty, tm, td + 1, hh, mi);
+    }
+    out.due = due ? toDueStr(due) : '';
+    out.repeat = (rule && out.due) ? rule : null;
+
+    var title = s.replace(/\s+/g, ' ').replace(/\s+([,;])/g, '$1').trim().replace(/^[,;:\-\s]+|[,;:\-\s]+$/g, '');
+    if (!title) return unparsed(orig);
+    out.text = title;
+    if (out.due) out.found.push('Due ' + shortDue(out.due));
+    if (out.repeat) out.found.push('Repeats ' + repeatLabel(out.repeat));
+    if (out.priority) out.found.push(out.priority.charAt(0).toUpperCase() + out.priority.slice(1));
+    out.tags.forEach(function (x) { out.found.push('#' + x); });
+    if (out.project) out.found.push('@' + out.projectName);
+    delete out.projectName;
+    return out;
+  }
+
+  // ===== state =====
+  var projects = loadProjects();
+  var settings = loadSettings();
+  var tasks = load();
+  var ui = { view: settings.view, project: settings.project, tag: '', q: '', fPriority: '', fStatus: '', fDue: '', sort: settings.sort };
+  var editingId = null;
+  var editFocusPending = false;
+  var selectedId = null;
+  var tabId = null;
+  var lastOrder = [];
+  var pendingFocus = null;
+  var expanded = {};
+  var dragId = null;
+  var listUI = { mode: '', id: '', error: '', draft: '' };
+  var pendingNavFocus = null;
+  var confirmAction = null;
+  function knownProject(id) {
+    if (!id) return false;
+    for (var i = 0; i < projects.length; i++) if (projects[i].id === id) return true;
+    return false;
+  }
+  if (ui.project !== '*' && ui.project !== '' && !knownProject(ui.project)) ui.project = '*';
+
+  // ===== views (pure predicates) =====
+  function isOpen(t) { return t.status !== 'done'; }
+  function nowParts(now) {
+    var nowStr = toDueStr(now);
+    return { nowStr: nowStr, todayStr: nowStr.slice(0, 10),
+      weekStr: toDueStr(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 7)).slice(0, 10) };
+  }
+  function viewMatch(t, view, np) {
+    if (view === 'completed') return t.status === 'done';
+    if (!isOpen(t)) return false;
+    if (view === 'today') return t.due.slice(0, 10) === np.todayStr;
+    if (view === 'overdue') return !!t.due && t.due < np.nowStr;
+    if (view === 'upcoming') return t.due.slice(0, 10) > np.todayStr;
+    return true;
+  }
+  function searchText(t) {
+    return (t.text + ' ' + t.notes + ' ' + t.tags.join(' ') + ' ' +
+      t.subtasks.map(function (s) { return s.text; }).join(' ')).toLowerCase();
+  }
+  function restMatch(t, u, np) {
+    if (u.project !== '*' && t.project !== u.project) return false;
+    if (u.tag && t.tags.indexOf(u.tag) < 0) return false;
+    if (u.fPriority && t.priority !== u.fPriority) return false;
+    if (u.fStatus && t.status !== u.fStatus) return false;
+    if (u.fDue) {
+      var day = t.due.slice(0, 10);
+      if (u.fDue === 'none' && t.due) return false;
+      if (u.fDue === 'today' && day !== np.todayStr) return false;
+      if (u.fDue === 'next7' && (!t.due || day < np.todayStr || day > np.weekStr)) return false;
+      if (u.fDue === 'overdue' && !(t.due && t.due < np.nowStr)) return false;
+    }
+    if (u.q) {
+      var hay = searchText(t), toks = u.q.toLowerCase().split(' ');
+      for (var i = 0; i < toks.length; i++) if (toks[i] && hay.indexOf(toks[i]) < 0) return false;
+    }
+    return true;
+  }
+  function matches(t, u, now) {
+    var np = nowParts(now || new Date());
+    return viewMatch(t, u.view, np) && restMatch(t, u, np);
+  }
+  function cmpPriority(a, b) {
+    var r = RANK[a.priority] - RANK[b.priority];
+    if (r) return r;
+    var da = a.due || '9999', db = b.due || '9999';
+    if (da !== db) return da < db ? -1 : 1;
+    return a.order - b.order;
+  }
+  function cmpManual(a, b) { return a.order - b.order; }
+  function cmpDone(a, b) { return (b.completed - a.completed) || (a.order - b.order); }
+  function visibleTasks(u, now, list) {
+    var np = nowParts(now || new Date()), all = list || tasks;
+    var showOpen = u.view !== 'completed', showDone = u.view === 'all' || u.view === 'completed';
+    var open = [], done = [];
+    all.forEach(function (t) {
+      if (showOpen && isOpen(t) && viewMatch(t, u.view, np) && restMatch(t, u, np)) open.push(t);
+      else if (showDone && t.status === 'done' && restMatch(t, u, np)) done.push(t);
+    });
+    open.sort(u.sort === 'manual' ? cmpManual : cmpPriority);
+    done.sort(cmpDone);
+    return { open: open, done: done };
+  }
+  function viewCount(view, now) {
+    var np = nowParts(now), n = 0;
+    tasks.forEach(function (t) { if (viewMatch(t, view, np)) n++; });
+    return n;
+  }
+  function hasFilters() { return !!(ui.q || ui.tag || ui.fPriority || ui.fStatus || ui.fDue); }
+  function findTask(id) {
+    for (var i = 0; i < tasks.length; i++) if (tasks[i].id === id) return tasks[i];
+    return null;
+  }
+  function maxOrder() {
+    var m = 0;
+    tasks.forEach(function (t) { if (t.order > m) m = t.order; });
+    return m;
+  }
+
+  // ===== actions =====
+  function spawnNext(t) {
+    if (!t.repeat || !t.due || t.spawned) return;
+    t.spawned = true;
+    tasks.push({
+      id: newId(), text: t.text, status: 'todo', priority: t.priority,
+      due: nextDue(t.due, t.repeat), repeat: JSON.parse(JSON.stringify(t.repeat)), spawned: false,
+      project: t.project, tags: t.tags.slice(), notes: t.notes,
+      subtasks: t.subtasks.map(function (s) { return { id: newId() + s.id.slice(-2), text: s.text, done: false }; }),
+      order: maxOrder() + 1, created: Date.now(), completed: 0
+    });
+  }
+  function applyStatus(t, status) {
+    if (t.status === status) return;
+    t.status = status;
+    t.completed = status === 'done' ? Date.now() : 0;
+    if (status === 'done') spawnNext(t);
+  }
+  function addTask(f) {
+    var t = normalizeTask({
+      id: newId(), text: f.text, status: 'todo', priority: f.priority, due: f.due, repeat: f.repeat,
+      spawned: false, project: knownProject(f.project) ? f.project : '', tags: f.tags || [], notes: f.notes || '',
+      subtasks: f.subtasks || [], order: maxOrder() + 1, created: Date.now(), completed: 0
+    }, tasks.length);
+    if (!t) return null;
+    tasks.push(t);
+    save(); render();
+    return t;
+  }
+  function updateTask(t, patch) {
+    var raw = {};
+    Object.keys(t).forEach(function (k) { raw[k] = t[k]; });
+    Object.keys(patch).forEach(function (k) {
+      if (k !== 'status' && k !== 'id' && k !== 'completed') raw[k] = patch[k];
+    });
+    if (patch.hasOwnProperty('project') && !knownProject(raw.project)) raw.project = '';
+    var n = normalizeTask(raw, 0);
+    if (n) Object.keys(n).forEach(function (k) { t[k] = n[k]; });
+    // status last, so a spawned repeat uses the edited due/repeat/subtasks
+    if (patch.hasOwnProperty('status')) applyStatus(t, patch.status);
+    save(); render();
+  }
+  function setStatus(t, status) {
+    applyStatus(t, status);
+    save(); render();
+  }
+  function neighborOf(id) {
+    var i = lastOrder.indexOf(id);
+    if (i < 0) return null;
+    return lastOrder[i + 1] || lastOrder[i - 1] || null;
+  }
+  function deleteTask(id) {
+    if (selectedId === id) selectedId = neighborOf(id);
+    if (editingId === id) editingId = null;
+    tasks = tasks.filter(function (x) { return x.id !== id; });
+    save(); render();
+  }
+
+  // projects: every change saves its own key (and tasks when they are touched), then render()
+  function checkProjectName(name, selfId) {
+    var n = String(name).replace(/\s+/g, ' ').trim();
+    if (!n) return 'Enter a name.';
+    if (n.length > 40) return 'Use 40 characters or fewer.';
+    var low = n.toLowerCase();
+    for (var i = 0; i < projects.length; i++) {
+      if (projects[i].id !== selfId && projects[i].name.toLowerCase() === low) return 'A list with that name already exists.';
+    }
+    return '';
+  }
+  function addProject(name) {
+    var err = checkProjectName(name, '');
+    if (err) return { error: err };
+    var p = { id: newId(), name: String(name).replace(/\s+/g, ' ').trim() };
+    projects.push(p);
+    saveProjects(); render();
+    return { project: p };
+  }
+  function renameProject(id, name) {
+    var err = checkProjectName(name, id);
+    if (err) return err;
+    for (var i = 0; i < projects.length; i++) {
+      if (projects[i].id === id) projects[i].name = String(name).replace(/\s+/g, ' ').trim();
+    }
+    saveProjects(); render();
+    return '';
+  }
+  function deleteProject(id) {
+    tasks.forEach(function (t) { if (t.project === id) t.project = ''; });
+    projects = projects.filter(function (p) { return p.id !== id; });
+    if (ui.project === id) ui.project = '*';
+    saveProjects(); save(); saveSettings(); render();
+  }
+
+  // manual order
+  function renormalize() {
+    var arr = tasks.map(function (t, i) { return { t: t, i: i }; });
+    arr.sort(function (a, b) { return (a.t.order - b.t.order) || (a.i - b.i); });
+    arr.forEach(function (x, k) { x.t.order = k + 1; });
+  }
+  function openIds() {
+    return visibleTasks(ui, new Date()).open.map(function (x) { return x.id; });
+  }
+  // Moves task `id` before/after `targetId` within the visible open list. Returns true when it moved.
+  function reorderTask(id, targetId, after) {
+    if (id === targetId) return false;
+    var t = findTask(id);
+    if (!t) return false;
+    var full = visibleTasks(ui, new Date()).open;
+    var oi = -1, ti = -1, vis = [];
+    full.forEach(function (x, i) { if (x.id === id) oi = i; });
+    vis = full.filter(function (x) { return x.id !== id; });
+    vis.forEach(function (x, i) { if (x.id === targetId) ti = i; });
+    if (oi < 0 || ti < 0) return false;
+    var slot = after ? ti + 1 : ti;
+    if (slot === oi) return false;
+    var prev = vis[slot - 1], next = vis[slot];
+    if (prev && next && next.order - prev.order < 1e-6) {
+      renormalize();
+      prev = vis[slot - 1]; next = vis[slot];
+    }
+    if (prev && next) t.order = (prev.order + next.order) / 2;
+    else if (prev) t.order = prev.order + 1;
+    else t.order = next.order - 1;
+    save(); render();
+    var ids = openIds();
+    announce('Moved ' + t.text + ' to position ' + (ids.indexOf(id) + 1) + ' of ' + ids.length);
+    return true;
+  }
+  function moveTask(id, dir) {
+    var ids = openIds(), i = ids.indexOf(id), j = i + dir;
+    if (i < 0) return;
+    if (j < 0 || j >= ids.length) { announce(dir < 0 ? 'Already first' : 'Already last'); return; }
+    reorderTask(id, ids[j], dir > 0);
+  }
+
+  // ===== dom =====
+  function el(tag, props, children) {
+    var node = document.createElement(tag);
+    Object.keys(props || {}).forEach(function (k) {
+      var v = props[k];
+      if (v === false || v === null || v === undefined) return;
+      if (k === 'className') node.className = v;
+      else if (k.indexOf('on') === 0) node.addEventListener(k.slice(2), v);
+      else node.setAttribute(k, v === true ? '' : v);
+    });
+    (children || []).forEach(function (c) {
+      node.appendChild(typeof c === 'string' ? document.createTextNode(c) : c);
+    });
+    return node;
+  }
+  var listEl = document.getElementById('list');
+  var doneListEl = document.getElementById('done-list');
+  var openSection = document.getElementById('open-section');
+  var doneSection = document.getElementById('done-section');
+  var openTitle = document.getElementById('open-title');
+  var form = document.getElementById('add-form');
+  var input = document.getElementById('new-task');
+  var prioInput = document.getElementById('new-priority');
+  var dueInput = document.getElementById('new-due');
+  var newProject = document.getElementById('new-project');
+  var newTags = document.getElementById('new-tags');
+  var newNotes = document.getElementById('new-notes');
+  var fSort = document.getElementById('f-sort');
+  var sortHint = document.getElementById('sort-hint');
+  var confirmEl = document.getElementById('confirm');
+  var previewEl = document.getElementById('add-preview');
+  var optionsBtn = document.getElementById('add-options-toggle');
+  var optionsEl = document.getElementById('add-options');
+  var searchEl = document.getElementById('search');
+  var fPrio = document.getElementById('f-priority');
+  var fStat = document.getElementById('f-status');
+  var fDueEl = document.getElementById('f-due');
+  var clearBtn = document.getElementById('clear-filters');
+  var noteEl = document.getElementById('result-note');
+  var helpEl = document.getElementById('help');
+  var srEl = document.getElementById('sr-status');
+  var navBtns = {};
+
+  function announce(msg) {
+    srEl.textContent = '';
+    setTimeout(function () { srEl.textContent = msg; }, 30);
+  }
+
+  // ===== render =====
+  function captureFocus() {
+    var ae = document.activeElement;
+    var li = ae && ae.closest ? ae.closest('li[data-id]') : null;
+    if (!li) return null;
+    var next = li.nextElementSibling;
+    return { id: li.getAttribute('data-id'),
+      kind: ae === li ? 'row' : (ae.getAttribute('data-kind') || 'row'),
+      next: next ? next.getAttribute('data-id') : null };
+  }
+  function rowById(id) {
+    var lis = document.querySelectorAll('li[data-id]');
+    for (var i = 0; i < lis.length; i++) if (lis[i].getAttribute('data-id') === id) return lis[i];
+    return null;
+  }
+  function focusKind(li, kind) {
+    var target = li;
+    if (kind !== 'row') {
+      var c = li.querySelectorAll('[data-kind]');
+      for (var i = 0; i < c.length; i++) if (c[i].getAttribute('data-kind') === kind) target = c[i];
+    }
+    target.focus();
+  }
+  function restoreFocus(fs) {
+    if (!fs) return;
+    var li = rowById(fs.id);
+    if (li && editingId !== fs.id) { focusKind(li, fs.kind); return; }
+    if (li) return;
+    var nx = fs.next ? rowById(fs.next) : null;
+    if (nx) nx.focus();
+    else listEl.focus();
+  }
+  function renderNav(now) {
+    if (!navBtns.all) {
+      var host = document.getElementById('sidebar-views');
+      VIEWS.forEach(function (v) {
+        var count = el('span', { className: 'count' }, ['0']);
+        var btn = el('button', { type: 'button', className: 'nav-item', 'data-view': v.value, onclick: function () { setView(v.value); } },
+          [el('span', {}, [v.label]), count]);
+        navBtns[v.value] = { btn: btn, count: count };
+        host.appendChild(btn);
+      });
+    }
+    VIEWS.forEach(function (v) {
+      var n = navBtns[v.value];
+      n.count.textContent = String(viewCount(v.value, now));
+      var active = ui.view === v.value;
+      n.btn.className = 'nav-item' + (active ? ' active' : '');
+      if (active) n.btn.setAttribute('aria-current', 'page'); else n.btn.removeAttribute('aria-current');
+    });
+  }
+  function viewInfo() {
+    for (var i = 0; i < VIEWS.length; i++) if (VIEWS[i].value === ui.view) return VIEWS[i];
+    return VIEWS[3];
+  }
+  function tagCounts() {
+    var c = {};
+    tasks.forEach(function (t) { t.tags.forEach(function (g) { c[g] = (c[g] || 0) + 1; }); });
+    return c;
+  }
+  function setTag(g) {
+    ui.tag = ui.tag === g ? '' : g;
+    render();
+    announce(ui.tag ? 'Filtering by tag ' + ui.tag + ': ' + lastOrder.length + ' shown' : 'Tag filter cleared');
+  }
+  function setProjectFilter(p) {
+    ui.project = p;
+    saveSettings();
+    render();
+    announce(lastOrder.length + (lastOrder.length === 1 ? ' task shown' : ' tasks shown'));
+  }
+  function navKey() {
+    var ae = document.activeElement;
+    return ae && ae.getAttribute ? ae.getAttribute('data-nav') : null;
+  }
+  function focusNav(host, key) {
+    if (!key) return;
+    var c = host.querySelectorAll('[data-nav]');
+    for (var i = 0; i < c.length; i++) if (c[i].getAttribute('data-nav') === key) { c[i].focus(); return; }
+  }
+  function listBtn(value, label, count) {
+    var active = ui.project === value;
+    return el('button', { type: 'button', className: 'nav-item' + (active ? ' active' : ''), 'data-nav': 'list:' + value,
+      'aria-current': active ? 'true' : false, onclick: function () { setProjectFilter(value); } },
+      [el('span', {}, [label]), el('span', { className: 'count' }, [String(count)])]);
+  }
+  function listInput(placeholder, initial, onCommit) {
+    var inp = el('input', { type: 'text', maxlength: 40, 'aria-label': placeholder, placeholder: placeholder, 'data-nav': 'listinput', autocomplete: 'off' });
+    inp.value = initial;
+    inp.addEventListener('input', function () { listUI.draft = inp.value; });
+    inp.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); onCommit(inp.value); }
+      else if (e.key === 'Escape') {
+        e.preventDefault();
+        pendingNavFocus = listUI.mode === 'rename' ? 'list:' + listUI.id : 'newlist';
+        listUI = { mode: '', id: '', error: '', draft: '' };
+        render();
+      }
+    });
+    var kids = [inp];
+    if (listUI.error) kids.push(el('p', { className: 'list-error', role: 'alert' }, [listUI.error]));
+    return el('div', { className: 'list-edit' }, kids);
+  }
+  function endListEdit(focusKey) {
+    listUI = { mode: '', id: '', error: '', draft: '' };
+    pendingNavFocus = focusKey;
+    render();
+  }
+  function askDeleteList(p) {
+    var n = 0;
+    tasks.forEach(function (t) { if (t.project === p.id) n++; });
+    document.getElementById('confirm-msg').textContent = 'Delete the list "' + p.name + '"? ' +
+      (n ? n + (n === 1 ? ' task' : ' tasks') + ' will move to Inbox. ' : 'It has no tasks. ') + 'The tasks themselves are not deleted.';
+    confirmAction = function () {
+      pendingNavFocus = 'list:*';
+      deleteProject(p.id);
+      announce('Deleted list ' + p.name);
+    };
+    confirmEl.showModal();
+  }
+  var listsSig = '', tagsSig = '';
+  function renderLists() {
+    var counts = {}, inbox = 0, open = 0;
+    tasks.forEach(function (t) {
+      if (!isOpen(t)) return;
+      open++;
+      if (t.project) counts[t.project] = (counts[t.project] || 0) + 1; else inbox++;
+    });
+    var sig = JSON.stringify([projects, ui.project, listUI.mode, listUI.id, listUI.error, counts, inbox, open]);
+    if (sig === listsSig) return;
+    listsSig = sig;
+    var host = document.getElementById('sidebar-lists');
+    var key = pendingNavFocus || navKey();
+    pendingNavFocus = null;
+    host.textContent = '';
+    host.appendChild(el('h2', {}, ['Lists']));
+    var box = el('div', { className: 'side-items' });
+    box.appendChild(listBtn('*', 'All lists', open));
+    box.appendChild(listBtn('', 'Inbox', inbox));
+    projects.forEach(function (p) {
+      if (listUI.mode === 'rename' && listUI.id === p.id) {
+        box.appendChild(listInput('List name', listUI.draft, function (v) {
+          var err = renameProject(p.id, v);
+          if (err) { listUI.error = err; render(); focusNav(host, 'listinput'); }
+          else endListEdit('list:' + p.id);
+        }));
+        return;
+      }
+      var kids = [listBtn(p.id, p.name, counts[p.id] || 0)];
+      if (ui.project === p.id) {
+        kids.push(el('button', { type: 'button', className: 'secondary icon', 'data-nav': 'rename:' + p.id, 'aria-label': 'Rename list ' + p.name, title: 'Rename list',
+          onclick: function () { listUI = { mode: 'rename', id: p.id, error: '', draft: p.name }; pendingNavFocus = 'listinput'; render(); } }, ['Rename']));
+        kids.push(el('button', { type: 'button', className: 'danger icon', 'data-nav': 'delete:' + p.id, 'aria-label': 'Delete list ' + p.name, title: 'Delete list',
+          onclick: function () { askDeleteList(p); } }, ['Delete']));
+      }
+      box.appendChild(el('div', { className: 'list-row' }, kids));
+    });
+    if (listUI.mode === 'new') {
+      box.appendChild(listInput('New list name', listUI.draft, function (v) {
+        var r = addProject(v);
+        if (r.error) { listUI.error = r.error; render(); focusNav(host, 'listinput'); return; }
+        ui.project = r.project.id;
+        saveSettings();
+        endListEdit('list:' + r.project.id);
+        announce('Created list ' + r.project.name);
+      }));
+    } else {
+      box.appendChild(el('button', { type: 'button', className: 'new-list', 'data-nav': 'newlist',
+        onclick: function () { listUI = { mode: 'new', id: '', error: '', draft: '' }; pendingNavFocus = 'listinput'; render(); } }, ['+ New list']));
+    }
+    host.appendChild(box);
+    focusNav(host, key);
+  }
+  function renderTags() {
+    var counts = tagCounts();
+    var names = Object.keys(counts).sort();
+    var sig = JSON.stringify([counts, ui.tag]);
+    if (sig === tagsSig) return;
+    tagsSig = sig;
+    var host = document.getElementById('sidebar-tags');
+    var key = navKey();
+    host.textContent = '';
+    if (!names.length) return;
+    host.appendChild(el('h2', {}, ['Tags']));
+    var box = el('div', { className: 'side-items' });
+    names.forEach(function (g) {
+      var on = ui.tag === g;
+      box.appendChild(el('button', { type: 'button', className: 'nav-item' + (on ? ' active' : ''), 'data-nav': 'tag:' + g, 'aria-pressed': on ? 'true' : 'false',
+        onclick: function () { setTag(g); } }, [el('span', {}, ['#' + g]), el('span', { className: 'count' }, [String(counts[g])])]));
+    });
+    host.appendChild(box);
+    focusNav(host, key);
+  }
+  var newProjSig = '', newProjTouched = false;
+  function syncNewProject() {
+    var psig = JSON.stringify(projects);
+    if (psig !== newProjSig) { newProjSig = psig; fillProjects(newProject, newProject.value); }
+    if (!newProjTouched) newProject.value = (ui.project !== '*' && knownProject(ui.project)) ? ui.project : '';
+  }
+  function render() {
+    var fs = pendingFocus || captureFocus();
+    pendingFocus = null;
+    var now = new Date();
+    if (ui.tag && !tagCounts()[ui.tag]) ui.tag = '';
+    var vis = visibleTasks(ui, now);
+    if (editingId) {
+      // keep the task being edited on screen (and its unsaved draft) even if filters now hide it
+      var et = findTask(editingId);
+      var secVisible = et && (et.status === 'done' ? (ui.view === 'all' || ui.view === 'completed') : ui.view !== 'completed');
+      if (!secVisible) editingId = null;
+      else if (vis.open.indexOf(et) < 0 && vis.done.indexOf(et) < 0) (et.status === 'done' ? vis.done : vis.open).push(et);
+    }
+    lastOrder = vis.open.concat(vis.done).map(function (t) { return t.id; });
+    if (selectedId && lastOrder.indexOf(selectedId) < 0) selectedId = null;
+    tabId = selectedId || lastOrder[0] || null;
+    renderNav(now);
+    renderLists();
+    renderTags();
+    syncNewProject();
+    fSort.value = ui.sort;
+    sortHint.hidden = ui.sort === 'manual';
+
+    var vi = viewInfo();
+    openTitle.textContent = vi.label;
+    openSection.hidden = ui.view === 'completed';
+    doneSection.hidden = !(ui.view === 'all' || ui.view === 'completed');
+    fPrio.value = ui.fPriority; fStat.value = ui.fStatus; fDueEl.value = ui.fDue;
+    clearBtn.hidden = !hasFilters();
+    var inView = tasks.filter(function (t) { return viewMatch(t, ui.view, nowParts(now)); }).length;
+    if (ui.view === 'all') inView = tasks.length;
+    noteEl.textContent = 'Showing ' + lastOrder.length + ' of ' + inView + ' tasks';
+
+    var emptyOpen = hasFilters() ? 'No tasks match your filters.' : vi.empty;
+    fill(listEl, vis.open, emptyOpen);
+    fill(doneListEl, vis.done, hasFilters() ? 'No tasks match your filters.' : 'Nothing completed yet.');
+    restoreFocus(fs);
+  }
+  function fill(ul, items, emptyMsg) {
+    var keep = null;
+    if (editingId) {
+      var r = rowById(editingId);
+      if (r && r.parentNode === ul && r.querySelector('form.edit-form')) keep = r; // preserves the unsaved draft
+    }
+    ul.textContent = '';
+    if (!items.length) {
+      ul.appendChild(el('li', { className: 'empty' }, [emptyMsg]));
+      return;
+    }
+    items.forEach(function (t) { ul.appendChild(keep && t.id === editingId ? keep : renderTask(t)); });
+  }
+
+  function rowCheck(t) {
+    var cb = el('input', { type: 'checkbox', className: 'check', 'data-kind': 'check', 'aria-label': 'Complete ' + t.text });
+    cb.checked = t.status === 'done';
+    cb.addEventListener('change', function () {
+      var cur = findTask(t.id);
+      if (!cur) return;
+      var done = cb.checked;
+      setStatus(cur, done ? 'done' : 'todo');
+      announce(done ? 'Completed: ' + cur.text : 'Reopened: ' + cur.text);
+    });
+    return cb;
+  }
+  function rowMeta(t) {
+    var meta = el('div', { className: 'meta' });
+    if (t.due) {
+      var cls = 'due';
+      if (t.status !== 'done') {
+        var diff = parseDue(t.due).getTime() - Date.now();
+        if (diff < 0) cls += ' overdue';
+        else if (diff < DAY_MS) cls += ' soon';
+      }
+      meta.appendChild(el('span', { className: cls }, ['Due ' + formatDue(t.due)]));
+    }
+    if (t.repeat) meta.appendChild(el('span', { className: 'repeat-badge' }, ['↻ ' + repeatLabel(t.repeat)]));
+    if (t.project) {
+      var pn = '';
+      projects.forEach(function (p) { if (p.id === t.project) pn = p.name; });
+      if (pn) meta.appendChild(el('span', { className: 'chip project', title: 'List' }, [pn]));
+    }
+    t.tags.forEach(function (tg) {
+      meta.appendChild(el('button', { type: 'button', className: 'chip tag', title: 'Filter by this tag',
+        'aria-pressed': ui.tag === tg ? 'true' : 'false', onclick: function () { setTag(tg); } }, ['#' + tg]));
+    });
+    if (t.subtasks.length) {
+      var dn = t.subtasks.filter(function (s) { return s.done; }).length;
+      meta.appendChild(el('span', { className: 'badge', title: 'Subtasks done', 'aria-label': dn + ' of ' + t.subtasks.length + ' subtasks done' }, [dn + '/' + t.subtasks.length]));
+    }
+    if (t.notes) meta.appendChild(el('span', { className: 'badge', role: 'img', title: 'Has notes', 'aria-label': 'Has notes' }, ['📝']));
+    return meta;
+  }
+  function hasDetails(t) { return !!(t.notes || t.subtasks.length); }
+  function rowExpand(t) {
+    var open = !!expanded[t.id];
+    return el('button', { type: 'button', className: 'expand', 'data-kind': 'expand', 'aria-expanded': open ? 'true' : 'false',
+      'aria-label': (open ? 'Hide' : 'Show') + ' details for ' + t.text,
+      onclick: function () {
+        expanded[t.id] = !expanded[t.id];
+        pendingFocus = { id: t.id, kind: 'expand', next: null };
+        render();
+      } }, [open ? '▾' : '▸']);
+  }
+  function rowDetails(t) {
+    var d = el('div', { className: 'details' });
+    if (t.notes) d.appendChild(el('div', { className: 'notes' }, [t.notes]));
+    t.subtasks.forEach(function (s) {
+      var cb = el('input', { type: 'checkbox', 'data-kind': 'sub:' + s.id, 'aria-label': 'Subtask: ' + s.text });
+      cb.checked = s.done;
+      cb.addEventListener('change', function () {
+        var cur = findTask(t.id);
+        if (!cur) return;
+        updateTask(cur, { subtasks: cur.subtasks.map(function (x) {
+          return { id: x.id, text: x.text, done: x.id === s.id ? cb.checked : x.done };
+        }) });
+      });
+      d.appendChild(el('label', { className: 'check-item' + (s.done ? ' is-done' : '') }, [cb, el('span', {}, [s.text])]));
+    });
+    return d;
+  }
+  function rowHandle(t, li) {
+    function arm() { li.draggable = true; }
+    function disarm() { li.removeAttribute('draggable'); }
+    var b = el('button', { type: 'button', className: 'handle', 'data-kind': 'handle', title: 'Drag to reorder',
+      'aria-label': 'Reorder ' + t.text + '. Use Up and Down arrow keys' }, ['⋮⋮']);
+    b.addEventListener('mousedown', arm);
+    b.addEventListener('touchstart', arm, { passive: true });
+    b.addEventListener('mouseup', disarm);
+    b.addEventListener('touchend', disarm);
+    b.addEventListener('keydown', function (e) {
+      if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+        e.preventDefault(); e.stopPropagation();
+        moveTask(t.id, e.key === 'ArrowUp' ? -1 : 1);
+      }
+    });
+    return b;
+  }
+  function endDrag() {
+    dragId = null;
+    var lis = document.querySelectorAll('li[data-id]');
+    for (var i = 0; i < lis.length; i++) {
+      lis[i].classList.remove('dragging', 'drop-before', 'drop-after');
+      lis[i].removeAttribute('draggable');
+    }
+  }
+  function wireDrag(li, t) {
+    li.addEventListener('dragstart', function (e) {
+      if (e.target !== li || !li.draggable) return;
+      dragId = t.id;
+      if (e.dataTransfer) { e.dataTransfer.setData('text/plain', t.id); e.dataTransfer.effectAllowed = 'move'; }
+      li.classList.add('dragging');
+    });
+    li.addEventListener('dragend', endDrag);
+    li.addEventListener('keydown', function (e) {
+      if (!e.altKey || e.ctrlKey || e.metaKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+      var ae = e.target;
+      if (ae.tagName === 'SELECT' || ae.tagName === 'TEXTAREA' || (ae.tagName === 'INPUT' && typing(ae))) return;
+      e.preventDefault();
+      moveTask(t.id, e.key === 'ArrowUp' ? -1 : 1);
+    });
+  }
+  function dropTarget(e) {
+    var li = e.target && e.target.closest ? e.target.closest('li[data-id]') : null;
+    return li && li.parentNode === listEl ? li : null;
+  }
+  function dropAfter(e, li) {
+    var r = li.getBoundingClientRect();
+    return e.clientY > r.top + r.height / 2;
+  }
+  listEl.addEventListener('dragover', function (e) {
+    if (!dragId) return;
+    var li = dropTarget(e);
+    if (!li) return;
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+    var rows = listEl.querySelectorAll('li.drop-before, li.drop-after');
+    for (var i = 0; i < rows.length; i++) rows[i].classList.remove('drop-before', 'drop-after');
+    if (li.getAttribute('data-id') !== dragId) li.classList.add(dropAfter(e, li) ? 'drop-after' : 'drop-before');
+  });
+  listEl.addEventListener('drop', function (e) {
+    if (!dragId) return;
+    var li = dropTarget(e);
+    if (!li) return;
+    e.preventDefault();
+    var id = dragId, target = li.getAttribute('data-id'), after = dropAfter(e, li);
+    endDrag();
+    reorderTask(id, target, after);
+  });
+  function rowControls(t) {
+    var id = t.id, nodes = [];
+    var select = el('select', { className: 's-' + t.status, 'data-kind': 'status', 'aria-label': 'Status for ' + t.text });
+    STATUSES.forEach(function (s) {
+      var o = el('option', { value: s.value }, [s.label]);
+      if (s.value === t.status) o.selected = true;
+      select.appendChild(o);
+    });
+    select.addEventListener('change', function () {
+      var cur = findTask(id);
+      if (!cur) return;
+      setStatus(cur, select.value);
+      if (select.value === 'done') announce('Completed: ' + cur.text);
+    });
+    nodes.push(select);
+    var prio = el('select', { className: 'p-' + t.priority, 'data-kind': 'prio', 'aria-label': 'Priority for ' + t.text });
+    PRIORITIES.forEach(function (p) {
+      var o = el('option', { value: p.value }, [p.label]);
+      if (p.value === t.priority) o.selected = true;
+      prio.appendChild(o);
+    });
+    prio.addEventListener('change', function () {
+      var cur = findTask(id);
+      if (cur) updateTask(cur, { priority: prio.value });
+    });
+    nodes.push(prio);
+    nodes.push(el('button', { type: 'button', className: 'secondary', 'data-kind': 'edit', 'aria-label': 'Edit ' + t.text,
+      onclick: function () { editingId = id; editFocusPending = true; render(); } }, ['Edit']));
+    nodes.push(el('button', { type: 'button', className: 'danger', 'data-kind': 'del', 'aria-label': 'Delete ' + t.text,
+      onclick: function () { deleteTask(id); announce('Deleted: ' + t.text); } }, ['Delete']));
+    return nodes;
+  }
+  function fillProjects(sel, selected) {
+    sel.textContent = '';
+    sel.appendChild(el('option', { value: '' }, ['Inbox']));
+    projects.forEach(function (p) { sel.appendChild(el('option', { value: p.id }, [p.name])); });
+    sel.value = knownProject(selected) ? selected : '';
+  }
+  function projectSelect(selected) {
+    var sel = el('select', { 'aria-label': 'List' });
+    fillProjects(sel, selected);
+    return sel;
+  }
+  function parseTagField(s) {
+    return String(s).split(/[,\s]+/).filter(function (x) { return x; });
+  }
+
+  // Full repeat editor: preset select plus Custom (every N unit, weekday toggles, day of month).
+  function repeatEditor(rule) {
+    var sel = el('select', { 'aria-label': 'Repeat' });
+    REPEAT_OPTIONS.concat([{ value: 'custom', label: 'Custom…' }]).forEach(function (r) {
+      sel.appendChild(el('option', { value: r.value }, [r.label]));
+    });
+    var every = el('input', { type: 'number', min: 1, max: 99, 'aria-label': 'Repeat every N' });
+    var unit = el('select', { 'aria-label': 'Repeat unit' });
+    UNITS.forEach(function (u) { unit.appendChild(el('option', { value: u }, [u + 's'])); });
+    var dayBoxes = [];
+    var daysSet = el('fieldset', {}, [el('legend', { className: 'sr-only' }, ['Repeat on weekdays'])]);
+    DOW.forEach(function (name, i) {
+      var cb = el('input', { type: 'checkbox', value: String(i), 'aria-label': name });
+      dayBoxes.push(cb);
+      daysSet.appendChild(el('label', {}, [cb, name.slice(0, 2)]));
+    });
+    var mday = el('input', { type: 'number', min: 1, max: 31, placeholder: 'due day', 'aria-label': 'Day of month (optional)' });
+    var mWrap = el('span', {}, ['on day ', mday]);
+    var custom = el('div', { className: 'repeat-custom' }, [el('span', {}, ['Every']), every, unit, daysSet, mWrap]);
+    var node = el('div', { className: 'repeat-ed' }, [el('label', {}, ['Repeat', sel]), custom]);
+    var prev = 'none';
+    function show() {
+      custom.hidden = sel.value !== 'custom';
+      daysSet.hidden = unit.value !== 'week';
+      mWrap.hidden = unit.value !== 'month';
+    }
+    function setRule(r) {
+      every.value = '1'; unit.value = 'week'; mday.value = '';
+      dayBoxes.forEach(function (c) { c.checked = false; });
+      if (!r) sel.value = 'none';
+      else if (isPreset(r)) sel.value = r.unit;
+      else {
+        sel.value = 'custom';
+        every.value = String(r.every);
+        unit.value = r.unit;
+        (r.days || []).forEach(function (d) { dayBoxes[d].checked = true; });
+        if (r.monthDay) mday.value = String(r.monthDay);
+      }
+      prev = sel.value;
+      show();
+    }
+    function getRule() {
+      var v = sel.value;
+      if (v === 'none') return null;
+      if (v !== 'custom') return { unit: v, every: 1 };
+      var n = Math.floor(Number(every.value));
+      if (!isFinite(n) || n < 1) n = 1;
+      if (n > 99) n = 99;
+      var r = { unit: unit.value, every: n };
+      if (r.unit === 'week') {
+        var days = [];
+        dayBoxes.forEach(function (c, i) { if (c.checked) days.push(i); });
+        if (days.length) r.days = days;
+      }
+      if (r.unit === 'month' && mday.value !== '') {
+        var md = Math.floor(Number(mday.value));
+        if (md >= 1 && md <= 31) r.monthDay = md;
+      }
+      return r;
+    }
+    sel.addEventListener('change', function () {
+      if (sel.value === 'custom') {
+        if (UNITS.indexOf(prev) >= 0) { unit.value = prev; every.value = '1'; }
+        else { unit.value = 'week'; every.value = '2'; }
+      }
+      prev = sel.value;
+      show();
+    });
+    unit.addEventListener('change', show);
+    setRule(rule);
+    return {
+      node: node, select: sel, setRule: setRule, getRule: getRule,
+      setEnabled: function (on) { sel.disabled = !on; if (!on) setRule(null); }
+    };
+  }
+  function wireRepeat(dueEl, ed) {
+    function sync() { ed.setEnabled(!!dueEl.value); }
+    dueEl.addEventListener('input', sync);
+    dueEl.addEventListener('change', sync);
+    sync();
+  }
+
+  function subtaskEditor(initial) {
+    var subs = initial.map(function (s) { return { id: s.id, text: s.text, done: s.done }; });
+    var listHost = el('div', { className: 'sub-list' });
+    var addInput = el('input', { type: 'text', maxlength: 200, placeholder: 'Add item and press Enter', 'aria-label': 'Add subtask', autocomplete: 'off' });
+    var box = el('fieldset', { className: 'subs full' }, [el('legend', {}, ['Subtasks']), listHost, addInput]);
+    function draw() {
+      listHost.textContent = '';
+      subs.forEach(function (s, i) {
+        var cb = el('input', { type: 'checkbox', className: 'sub-done', 'aria-label': 'Subtask done' });
+        cb.checked = s.done;
+        cb.addEventListener('change', function () { s.done = cb.checked; });
+        var txt = el('input', { type: 'text', maxlength: 200, 'aria-label': 'Subtask text' });
+        txt.value = s.text;
+        txt.addEventListener('input', function () { s.text = txt.value; });
+        txt.addEventListener('keydown', function (e) {
+          if (e.key === 'Enter') { e.preventDefault(); addInput.focus(); }
+        });
+        var rm = el('button', { type: 'button', className: 'danger icon', 'aria-label': 'Remove subtask ' + s.text,
+          onclick: function () { subs.splice(i, 1); draw(); addInput.focus(); } }, ['Remove']);
+        listHost.appendChild(el('div', { className: 'sub-row' }, [cb, txt, rm]));
+      });
+      addInput.disabled = subs.length >= 100;
+    }
+    function add() {
+      var v = addInput.value.trim().slice(0, 200);
+      if (!v || subs.length >= 100) return false;
+      subs.push({ id: newId(), text: v, done: false });
+      addInput.value = '';
+      draw();
+      return true;
+    }
+    addInput.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); add(); }
+    });
+    draw();
+    return {
+      node: box, add: add,
+      get: function () { add(); return subs.map(function (s) { return { id: s.id, text: s.text, done: s.done }; }); }
+    };
+  }
+  function selectOf(label, list, value) {
+    var s = el('select', { 'aria-label': label });
+    list.forEach(function (o) { s.appendChild(el('option', { value: o.value }, [o.label])); });
+    s.value = value;
+    return s;
+  }
+  function renderEdit(t) {
+    var id = t.id;
+    var li = el('li', { 'data-id': id });
+    var editInput = el('input', { type: 'text', className: 'edit full', 'aria-label': 'Edit task', maxlength: 500 });
+    editInput.value = t.text;
+    var notesEl = el('textarea', { rows: 3, maxlength: 5000, 'aria-label': 'Notes' });
+    notesEl.value = t.notes;
+    var editDue = el('input', { type: 'datetime-local', 'aria-label': 'Due date and time' });
+    editDue.value = t.due;
+    var rep = repeatEditor(t.repeat);
+    wireRepeat(editDue, rep);
+    var projSel = projectSelect(t.project);
+    var tagsEl = el('input', { type: 'text', 'aria-label': 'Tags', placeholder: 'home, errands', autocomplete: 'off' });
+    tagsEl.value = t.tags.join(', ');
+    var subEd = subtaskEditor(t.subtasks);
+    var prioSel = selectOf('Priority', PRIORITIES, t.priority);
+    var statSel = selectOf('Status', STATUSES, t.status);
+    function finish() {
+      editingId = null;
+      pendingFocus = { id: id, kind: 'edit', next: null };
+    }
+    var f = el('form', { className: 'edit-form' }, [
+      editInput,
+      el('label', { className: 'full' }, ['Notes', notesEl]),
+      el('label', {}, ['Due', editDue]),
+      rep.node,
+      el('label', {}, ['List', projSel]),
+      el('label', {}, ['Tags', tagsEl]),
+      subEd.node,
+      el('label', {}, ['Priority', prioSel]),
+      el('label', {}, ['Status', statSel]),
+      el('button', { type: 'submit' }, ['Save']),
+      el('button', { type: 'button', className: 'secondary', onclick: function () { finish(); render(); } }, ['Cancel'])
+    ]);
+    f.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var cur = findTask(id);
+      if (!cur) { editingId = null; render(); return; }
+      var due = editDue.value;
+      var patch = { due: due, repeat: due ? rep.getRule() : null, notes: notesEl.value, project: projSel.value,
+        tags: parseTagField(tagsEl.value), subtasks: subEd.get(), priority: prioSel.value, status: statSel.value };
+      var text = editInput.value.trim();
+      if (text) patch.text = text;
+      finish();
+      updateTask(cur, patch);
+    });
+    f.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') { e.preventDefault(); finish(); render(); }
+    });
+    li.appendChild(f);
+    if (editFocusPending) {
+      editFocusPending = false;
+      setTimeout(function () { editInput.focus(); }, 0);
+    }
+    return li;
+  }
+  function renderTask(t) {
+    if (editingId === t.id) return renderEdit(t);
+    var li = el('li', { 'data-id': t.id, tabindex: t.id === tabId ? '0' : '-1',
+      className: (t.status === 'done' ? 'done' : '') + (t.id === selectedId ? ' selected' : '') });
+    li.addEventListener('click', function () { setSelected(t.id); });
+    var manual = ui.sort === 'manual' && t.status !== 'done';
+    if (manual) { li.appendChild(rowHandle(t, li)); wireDrag(li, t); }
+    li.appendChild(rowCheck(t));
+    li.appendChild(el('div', { className: 'main' }, [el('span', { className: 'text' }, [t.text]), rowMeta(t)]));
+    if (hasDetails(t)) li.appendChild(rowExpand(t));
+    rowControls(t).forEach(function (n) { li.appendChild(n); });
+    if (manual) {
+      li.appendChild(el('button', { type: 'button', className: 'secondary move-btn', 'data-kind': 'up', 'aria-label': 'Move ' + t.text + ' up',
+        onclick: function () { moveTask(t.id, -1); } }, ['▲']));
+      li.appendChild(el('button', { type: 'button', className: 'secondary move-btn', 'data-kind': 'down', 'aria-label': 'Move ' + t.text + ' down',
+        onclick: function () { moveTask(t.id, 1); } }, ['▼']));
+    }
+    if (expanded[t.id] && hasDetails(t)) li.appendChild(rowDetails(t));
+    return li;
+  }
+  function setSelected(id) {
+    selectedId = id;
+    tabId = id;
+    var lis = document.querySelectorAll('li[data-id]');
+    for (var i = 0; i < lis.length; i++) {
+      var on = lis[i].getAttribute('data-id') === id;
+      lis[i].classList.toggle('selected', on);
+      lis[i].setAttribute('tabindex', on ? '0' : '-1');
+    }
+  }
+
+  // ===== events =====
+  function setView(v) {
+    ui.view = v;
+    saveSettings();
+    render();
+    announce(viewInfo().label + ': ' + lastOrder.length + (lastOrder.length === 1 ? ' task' : ' tasks'));
+  }
+  var searchTimer = null;
+  function announceCount() {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(function () {
+      announce(lastOrder.length + (lastOrder.length === 1 ? ' task shown' : ' tasks shown'));
+    }, 500);
+  }
+  searchEl.addEventListener('input', function () {
+    ui.q = searchEl.value.trim().replace(/\s+/g, ' ');
+    render(); announceCount();
+  });
+  searchEl.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape') return;
+    if (searchEl.value) { searchEl.value = ''; ui.q = ''; render(); announceCount(); }
+    else searchEl.blur();
+  });
+  [[fPrio, 'fPriority'], [fStat, 'fStatus'], [fDueEl, 'fDue']].forEach(function (p) {
+    p[0].addEventListener('change', function () { ui[p[1]] = p[0].value; render(); announceCount(); });
+  });
+  fSort.addEventListener('change', function () {
+    ui.sort = fSort.value;
+    saveSettings();
+    render();
+    announce(ui.sort === 'manual' ? 'Manual order. Use the handles or Alt and arrow keys to reorder.' : 'Sorted by priority');
+  });
+  newProject.addEventListener('change', function () { newProjTouched = true; });
+  confirmEl.addEventListener('click', function (e) { if (e.target === confirmEl) confirmEl.close(); });
+  document.getElementById('confirm-cancel').addEventListener('click', function () { confirmEl.close(); });
+  document.getElementById('confirm-ok').addEventListener('click', function () {
+    var f = confirmAction;
+    confirmAction = null;
+    confirmEl.close();
+    if (f) f();
+  });
+  confirmEl.addEventListener('close', function () { confirmAction = null; });
+  clearBtn.addEventListener('click', function () {
+    ui.q = ''; ui.tag = ''; ui.fPriority = ''; ui.fStatus = ''; ui.fDue = '';
+    searchEl.value = '';
+    render(); announce('Filters cleared');
+    searchEl.focus();
+  });
+
+  optionsBtn.addEventListener('click', function () {
+    var open = optionsEl.hidden;
+    optionsEl.hidden = !open;
+    optionsBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  function updatePreview() {
+    var p = input.value.trim() ? parseQuick(input.value, new Date(), projects) : null;
+    previewEl.textContent = '';
+    if (!p || !p.found.length) { previewEl.hidden = true; return; }
+    p.found.forEach(function (label) { previewEl.appendChild(el('span', { className: 'chip' }, [label])); });
+    previewEl.hidden = false;
+  }
+  input.addEventListener('input', updatePreview);
+  form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var raw = input.value.trim();
+    if (!raw) return;
+    var p = parseQuick(raw, new Date(), projects);
+    var due = p.due || dueInput.value;
+    var rule = p.repeat || (due ? newRep.getRule() : null);
+    var t = addTask({ text: p.text, priority: p.priority || prioInput.value, due: due, repeat: rule,
+      tags: p.tags.concat(parseTagField(newTags.value)), project: p.project || newProject.value, notes: newNotes.value });
+    if (!t) return;
+    input.value = '';
+    dueInput.value = '';
+    newRep.setRule(null);
+    newRep.setEnabled(false);
+    newTags.value = '';
+    newNotes.value = '';
+    newProjTouched = false;
+    syncNewProject();
+    updatePreview();
+    announce(matches(t, ui) ? 'Added: ' + t.text : 'Added: ' + t.text + '. Not shown in the current view or filters.');
+    input.focus();
+  });
+  var newRep = repeatEditor(null);
+  document.getElementById('new-repeat-host').appendChild(newRep.node);
+  wireRepeat(dueInput, newRep);
+
+  helpEl.addEventListener('click', function (e) { if (e.target === helpEl) helpEl.close(); });
+  document.getElementById('help-close').addEventListener('click', function () { helpEl.close(); });
+
+  function typing(ae) {
+    if (!ae) return false;
+    var tag = ae.tagName;
+    if (tag === 'TEXTAREA' || tag === 'SELECT' || ae.isContentEditable) return true;
+    if (tag === 'INPUT') return ['checkbox', 'radio', 'button', 'submit'].indexOf(ae.type) < 0;
+    return false;
+  }
+  function moveSelection(delta) {
+    if (!lastOrder.length) return;
+    var i = lastOrder.indexOf(selectedId);
+    i = i < 0 ? (delta > 0 ? 0 : lastOrder.length - 1) : Math.max(0, Math.min(lastOrder.length - 1, i + delta));
+    setSelected(lastOrder[i]);
+    var li = rowById(lastOrder[i]);
+    if (li) { li.focus(); if (li.scrollIntoView) li.scrollIntoView({ block: 'nearest' }); }
+  }
+  document.addEventListener('keydown', function (e) {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (helpEl.open) {
+      if (e.key === '?') { e.preventDefault(); helpEl.close(); }
+      return;
+    }
+    if (document.querySelector('dialog[open]')) return;
+    if (typing(document.activeElement)) return;
+    var k = e.key, t;
+    if (k === 'n') { e.preventDefault(); input.focus(); }
+    else if (k === '/') { e.preventDefault(); searchEl.focus(); }
+    else if (k >= '1' && k <= '5') { setView(VIEWS[+k - 1].value); }
+    else if (k === 'j' || k === 'ArrowDown') { e.preventDefault(); moveSelection(1); }
+    else if (k === 'k' || k === 'ArrowUp') { e.preventDefault(); moveSelection(-1); }
+    else if (k === 'x' && selectedId && (t = findTask(selectedId))) {
+      pendingFocus = { id: t.id, kind: 'row', next: null };
+      var nowDone = t.status !== 'done';
+      setStatus(t, nowDone ? 'done' : 'todo');
+      announce(nowDone ? 'Completed: ' + t.text : 'Reopened: ' + t.text);
+    }
+    else if (k === 'e' && selectedId && findTask(selectedId)) {
+      e.preventDefault();
+      editingId = selectedId; editFocusPending = true; render();
+    }
+    else if (k === 'Delete' && selectedId && (t = findTask(selectedId))) {
+      var nb = neighborOf(t.id);
+      pendingFocus = nb ? { id: nb, kind: 'row', next: null } : null;
+      deleteTask(t.id);
+      announce('Deleted: ' + t.text);
+    }
+    else if (k === '?') { e.preventDefault(); helpEl.showModal(); }
+  });
+
+  // ===== init =====
+  setInterval(function () {
+    if (editingId === null && !typing(document.activeElement)) render();
+  }, 60000);
+
+  if (location.hash === '#test') {
+    window.__todoTest = {
+      parseQuick: parseQuick, nextDue: nextDue, normalizeTask: normalizeTask, repeatLabel: repeatLabel,
+      matches: matches, visibleTasks: visibleTasks, viewCount: viewCount, toDueStr: toDueStr, parseDue: parseDue,
+      ui: ui, getTasks: function () { return tasks; },
+      setTasks: function (arr) {
+        var seen = {};
+        tasks = arr.map(function (r, i) { return normalizeTask(r, i, seen); }).filter(function (x) { return x; });
+        render();
+        return tasks;
+      },
+      addTask: addTask, updateTask: updateTask, setStatus: setStatus, deleteTask: deleteTask,
+      render: render, load: load,
+      getProjects: function () { return projects; },
+      addProject: addProject, renameProject: renameProject, deleteProject: deleteProject,
+      reorderTask: reorderTask, moveTask: moveTask, renormalize: renormalize
+    };
+  }
+  renderNav(new Date());
+  render();
+})();
+</script>
+</body>
+</html>
